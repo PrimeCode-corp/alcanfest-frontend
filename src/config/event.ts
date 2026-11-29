@@ -629,6 +629,14 @@ export const sponsors: Partner[] = [
   {
     name: 'Andrade Company',
     logo: '/img/partners/logo-andrade-company-480.webp' // original: /img/partners/logo-andrade-company.png
+  },
+  {
+    name: 'Amsterdam Vape & Smoke Shop',
+    logo: '/img/partners/logo-amsterdam-480.webp' // original: /img/partners/logo-amsterdam.png
+  },
+  {
+    name: 'Inti',
+    logo: '/img/partners/logo-inti-480.webp' // original: /img/partners/logo-inti.png
   }
 ];
 
