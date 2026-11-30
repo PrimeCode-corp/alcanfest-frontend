@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { experiences } from '../../config/event';
 import { cn } from '../../lib/cn';
+import { onPageScroll } from '../../lib/scroller';
+import { viewportHeight } from '../../lib/viewport';
 import { Img } from '../Img/Img';
 
 /*
@@ -15,6 +17,8 @@ import { Img } from '../Img/Img';
  * - El escenario queda fijo (sticky) mientras se hace scroll; cada slide ocupa una pantalla de recorrido.
  * - Entrada (ligada al scroll): la sección sube sobre el video fijo de Spot, que se apaga. La foto de fondo
  *   pasa de 80% de ancho, un poco abajo y casi transparente, a pantalla completa; el collage crece de 0 a 1.
+ *   Solo se animan transform y opacity (los mueve la GPU): el "ancho" de la foto es una máscara que se escala en X
+ *   con la foto escalada al revés dentro, así se ve recortada sin deformarse y sin recalcular el layout.
  *   El progreso sigue al scroll con retardo (como el `scrub` de Lolla), para que el relevo se sienta lento.
  * - El titular sube palabra por palabra desde una máscara al entrar la sección.
  * - Cambio de slide: el fondo actual sale hacia arriba y el siguiente entra desde abajo,
@@ -50,9 +54,13 @@ function useExperienceScroll(
     const mobileQuery = window.matchMedia(MOBILE_QUERY);
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Se escribe en el padre común (<main>): también la lee Spot para apagar el video
+    // Se escribe solo en los elementos que la leen (marcados con data-experiences-entry; también el escenario de
+    // Spot, para apagar el video). Escrita en un padre común, como variable heredada, obligaba a recalcular los
+    // estilos de toda la página en cada cuadro de scroll.
     const writeEntry = () =>
-      wrapperRef.current?.parentElement?.style.setProperty('--experiences-entry', String(entry.shown));
+      document
+        .querySelectorAll<HTMLElement>('[data-experiences-entry]')
+        .forEach((el) => el.style.setProperty('--experiences-entry', String(entry.shown)));
 
     const smooth = (now: number) => {
       raf.smooth = 0;
@@ -67,7 +75,7 @@ function useExperienceScroll(
       raf.id = 0;
       const wrapper = wrapperRef.current;
       if (!wrapper) return;
-      const vh = window.innerHeight;
+      const vh = viewportHeight();
       const headerH =
         parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue(
@@ -106,10 +114,10 @@ function useExperienceScroll(
     };
 
     update();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const offScroll = onPageScroll(onScroll);
     window.addEventListener('resize', onScroll);
     return () => {
-      window.removeEventListener('scroll', onScroll);
+      offScroll();
       window.removeEventListener('resize', onScroll);
       cancelAnimationFrame(raf.id);
       cancelAnimationFrame(raf.smooth);
@@ -147,42 +155,57 @@ export function Experiences() {
       // Se monta sobre el tramo final de Spot. Esa parte es transparente para que se vea el video; el resto, negro
       className='relative z-10 -mt-(--experiences-overlap) bg-[linear-gradient(to_bottom,transparent_var(--experiences-overlap),var(--color-ink)_var(--experiences-overlap))] text-ink'
       // Recorrido: el escenario (una pantalla) + la pausa antes del primer cambio + SLIDE_STEP por cada slide extra
-      style={{ height: `calc(100svh + ${(FIRST_SLIDE_HOLD + (experiences.length - 1) * SLIDE_STEP) * 100}svh)` }}
+      style={{ height: `calc(var(--vh-s) * ${1 + FIRST_SLIDE_HOLD + (experiences.length - 1) * SLIDE_STEP})` }}
     >
       <div
-        // lvh (alto con la barra del navegador oculta): en celular el escenario siempre cubre la pantalla,
-        // aunque la barra se esconda al hacer scroll. Con svh quedaba una franja negra abajo.
-        className='sticky top-(--header-h) h-[calc(100lvh-var(--header-h))] overflow-hidden'
+        // --vh-l = 100lvh (alto con la barra del navegador oculta): en celular el escenario siempre cubre la
+        // pantalla, aunque la barra se esconda al hacer scroll. Con svh quedaba una franja negra abajo.
+        className='sticky top-(--header-h) h-[calc(var(--vh-l)-var(--header-h))] overflow-hidden'
       >
-        {/* Fotos de fondo */}
-        {experiences.map((slide, i) => (
-          <div
-            key={slide.background}
-            aria-hidden='true'
-            className='absolute inset-0 flex items-center justify-center overflow-hidden'
-          >
-            <picture className='contents'>
-              {slide.backgroundMobile && (
-                <source
-                  media='(max-width: 479px)'
-                  srcSet={slide.backgroundMobile}
+        {/* Fotos de fondo: máscara (su escala en X es el ancho visible) con la foto escalada al revés dentro */}
+        {experiences.map((slide, i) => {
+          const style = backgroundStyle(i, stateOf(i), isDesktop);
+          return (
+            <div
+              key={slide.background}
+              aria-hidden='true'
+              className='absolute inset-0 overflow-hidden'
+            >
+              <div
+                style={style.mask}
+                data-experiences-entry={i === 0 ? '' : undefined}
+                className={cn(
+                  'size-full overflow-hidden transition-[translate,scale] duration-600 ease-snap',
+                  // La entrada del primero cambia en cada cuadro de scroll: en su propia capa, sin repintar
+                  i === 0 && 'will-change-transform'
+                )}
+              >
+                <Img
+                  src={slide.background}
+                  sources={
+                    slide.backgroundMobile
+                      ? [{ media: '(max-width: 479px)', srcSet: slide.backgroundMobile }]
+                      : []
+                  }
+                  alt=''
+                  loading='lazy'
+                  predecode
+                  style={style.img}
+                  data-experiences-entry={i === 0 ? '' : undefined}
+                  className={cn(
+                    'size-full object-cover transition-[scale,opacity] duration-600 ease-snap',
+                    i === 0 && 'will-change-transform'
+                  )}
                 />
-              )}
-              <Img
-                src={slide.background}
-                alt=''
-                loading='lazy'
-                style={backgroundStyle(i, stateOf(i), isDesktop)}
-                className='h-full object-cover transition-[width,translate,opacity] duration-600 ease-snap'
-              />
-            </picture>
-          </div>
-        ))}
+              </div>
+            </div>
+          );
+        })}
 
         {/* Collage central + titular */}
         <div className='pointer-events-none absolute inset-0 z-10 flex items-center justify-center'>
           {/* El alto lo fija el contenido más grande de todos los slides: así el recuadro no se mueve al cambiar */}
-          <div className='flex w-[min(26.5rem,90vw)] -translate-y-[4svh] flex-col items-center lg:w-[min(30rem,55svh)]'>
+          <div className='flex w-[min(26.5rem,90vw)] -translate-y-[calc(var(--vh-s)*0.04)] flex-col items-center lg:w-[min(30rem,var(--vh-s)*0.55)]'>
             {/* Collages apilados en la misma celda y anclados abajo: su parte baja queda detrás del recuadro */}
             <div className='grid w-full grid-cols-[minmax(0,1fr)] items-end justify-items-center'>
               {experiences.map((slide, i) => (
@@ -202,8 +225,15 @@ export function Experiences() {
                     src={slide.image}
                     alt=''
                     loading='lazy'
+                    predecode
                     style={centralStyle(i, stateOf(i))}
-                    className='w-full drop-shadow-[4px_4px_0_var(--prota-shadow)] transition-[scale,opacity] duration-600 ease-snap'
+                    data-experiences-entry={i === 0 ? '' : undefined}
+                    // El primero escala con el scroll: en su propia capa, así la sombra (filter) no se vuelve a
+                    // calcular en cada cuadro
+                    className={cn(
+                      'w-full drop-shadow-[4px_4px_0_var(--prota-shadow)] transition-[scale,opacity] duration-600 ease-snap',
+                      i === 0 && 'will-change-transform'
+                    )}
                   />
                 </div>
               ))}
@@ -216,12 +246,12 @@ export function Experiences() {
               className='relative z-10 grid w-full shrink-0 grid-cols-[minmax(0,1fr)] items-center px-8 pt-8 pb-4 text-center transition-[background-color] duration-400 lg:px-9 lg:pt-9 lg:pb-4'
             >
               {experiences.map((slide, i) => (
-                // Desde lg el recuadro mide min(30rem, 55svh): en laptops bajas (768px de alto o menos) se angosta.
+                // Desde lg el recuadro mide min(30rem, 55svh) (--vh-s): en laptops bajas (768px de alto o menos) se angosta.
                 // La letra se achica en la misma proporción (ancho útil × 0.11) para mantener los cortes de línea
                 // de las pantallas grandes (3-4 líneas) en vez de partir el titular en 5.
                 <h3
                   key={slide.title}
-                  className='font-display text-[clamp(1.85rem,3.4vw,2.5rem)] leading-[0.95] font-black uppercase [grid-area:1/1] lg:text-[max(1.75rem,min(clamp(2.25rem,3.2vw,2.85rem),(55svh-4.5rem)*0.11))]'
+                  className='font-display text-[clamp(1.85rem,3.4vw,2.5rem)] leading-[0.95] font-black uppercase [grid-area:1/1] lg:text-[max(1.75rem,min(clamp(2.25rem,3.2vw,2.85rem),(var(--vh-s)*0.55-4.5rem)*0.11))]'
                   aria-hidden={stateOf(i) !== 'current'}
                 >
                   <MaskedWords
@@ -241,24 +271,36 @@ export function Experiences() {
   );
 }
 
-/** Fondo: el primero usa la entrada ligada al scroll (--experiences-entry); los demás, el estado del slide. */
+/**
+ * Fondo: el primero usa la entrada ligada al scroll (--experiences-entry); los demás, el estado del slide.
+ * `mask` lleva el desplazamiento y el ancho visible (escala en X); `img`, la escala inversa para no deformar la foto.
+ */
 function backgroundStyle(
   i: number,
   state: SlideState,
   isDesktop: boolean
-): CSSProperties {
+): { mask: CSSProperties; img: CSSProperties } {
   if (i === 0 && state === 'current') {
+    const width = 'calc(0.8 + 0.2 * var(--experiences-entry, 1))';
     return {
-      width: 'calc(80% + 20% * var(--experiences-entry, 1))',
-      translate: '0 calc((1 - var(--experiences-entry, 1)) * 10%)',
-      // --img-opacity, no `opacity`: `img-in` la multiplica por la entrada al cargar la foto
-      '--img-opacity': 'calc(0.1 + 0.9 * var(--experiences-entry, 1))'
-    } as CSSProperties;
+      mask: {
+        translate: '0 calc((1 - var(--experiences-entry, 1)) * 10%)',
+        scale: `${width} 1`
+      },
+      img: {
+        scale: `calc(1 / ${width}) 1`,
+        // --img-opacity, no `opacity`: `img-in` la multiplica por la entrada al cargar la foto
+        '--img-opacity': 'calc(0.1 + 0.9 * var(--experiences-entry, 1))'
+      } as CSSProperties
+    };
   }
-  const shrunk = isDesktop ? '80%' : '100%';
-  if (state === 'current') return { width: '100%', translate: '0 0' };
-  if (state === 'prev') return { width: shrunk, translate: '0 -110%' };
-  return { width: shrunk, translate: '0 110%' };
+  const shrunk = isDesktop ? 0.8 : 1;
+  const width = state === 'current' ? 1 : shrunk;
+  const y = state === 'current' ? '0' : state === 'prev' ? '-110%' : '110%';
+  return {
+    mask: { translate: `0 ${y}`, scale: `${width} 1` },
+    img: { scale: `${1 / width} 1` }
+  };
 }
 
 function centralStyle(i: number, state: SlideState): CSSProperties {

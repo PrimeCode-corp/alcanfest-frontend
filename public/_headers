@@ -1,0 +1,13 @@
+# Cabeceras de caché para QA (Cloudflare Workers Static Assets lee este archivo de dist/).
+# Producción (Railway) usa Caddyfile.template con las mismas reglas: si se cambian aquí, cambiarlas también allá.
+# Las reglas no deben solaparse: si dos reglas fijan Cache-Control, Cloudflare junta los valores.
+# El HTML no lleva regla: Cloudflare ya lo sirve como no-cache (public, max-age=0, must-revalidate).
+
+# JS, CSS y fuentes con hash en el nombre: nunca cambian.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Imágenes y videos sin hash (se pueden reemplazar con el mismo nombre): un día, y una semana más sirviendo
+# la copia guardada mientras se revalida.
+/img/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

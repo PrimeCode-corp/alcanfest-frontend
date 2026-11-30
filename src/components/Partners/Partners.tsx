@@ -39,6 +39,10 @@ function LogoSection({ id, title, items, className = '' }: { id: string; title: 
           const logo = (
             <Img
               src={partner.logo}
+              // Cada logo tiene una copia de 200 px (`-480.webp` → `-200.webp`): en celular el cuadrado mide ~60 px
+              // y a 3× bastan 200. Al agregar un logo, generar también esa copia (lo verifica tests/images.test.ts)
+              srcSet={`${partner.logo.replace(/-480\.webp$/, '-200.webp')} 200w, ${partner.logo} 480w`}
+              sizes='(min-width: 1024px) 96px, 16vw'
               alt={partner.name}
               loading='lazy'
               // Margen interno con inset, no padding: un padding en % se mediría con el ancho de la grilla

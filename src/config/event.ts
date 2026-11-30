@@ -11,6 +11,7 @@ export const event = {
   heroHeadline: 'Arte, deporte y cultura', //   (espacio no separable) evita que la "y" quede sola al final de línea
   heroSubtitle: 'El festival urbano más grande de San Martín',
   logo: '/img/logo-header.webp',
+  logoSmall: '/img/logo-header-360.webp', // misma imagen a 360 px de ancho, para el header en celular
   facebookUrl: 'https://www.facebook.com/Alcanfest',
   instagramUrl: 'https://www.instagram.com/alcanfest_peru/',
   tiktokUrl: 'https://www.tiktok.com/@alcanfest_peru',
@@ -281,7 +282,7 @@ export const merch: MerchItem[] = [
         },
         {
           title: 'Rock',
-          image: '/img/convocatorias-rock-nuevo-1000.webp', // original: /img/convocatorias-rock-nuevo.jpeg
+          image: '/img/convocatorias-rock-nuevo-1000.webp', // original: convocatorias-rock-nuevo.jpeg (en git: d1cd2cf)
           width: 1000,
           height: 1000,
           alt: 'Convocatoria: batalla de bandas. 13 de diciembre, parque Suchiche. Inscripción gratuita, cupos limitados.',

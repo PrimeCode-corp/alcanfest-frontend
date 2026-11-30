@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { getScrollY, onPageScroll } from '../../lib/scroller';
 import { scrollToY } from '../../lib/smoothScroll';
+import { viewportHeight } from '../../lib/viewport';
 
 // Cuánto hay que bajar (en altos de pantalla) para que aparezca el botón
 const SHOW_AFTER_SCREENS = 0.8;
@@ -20,12 +22,13 @@ export function BackToTop({ soundActive, onMute }: { soundActive: boolean; onMut
 
   useEffect(() => {
     const raf = { id: 0 };
-    const spot = document.getElementById('spot');
 
     const update = () => {
       raf.id = 0;
-      const vh = window.innerHeight;
-      const past = window.scrollY > vh * SHOW_AFTER_SCREENS;
+      // Se busca en cada actualización: las secciones se montan después que este botón (BelowFold)
+      const spot = document.getElementById('spot');
+      const vh = viewportHeight();
+      const past = getScrollY() > vh * SHOW_AFTER_SCREENS;
       const rect = spot?.getBoundingClientRect();
       // El tramo final de Spot ya lo tapa Experiences, que empieza justo donde termina la sección
       const overSpot = rect ? rect.top < vh && rect.bottom > vh : false;
@@ -37,10 +40,10 @@ export function BackToTop({ soundActive, onMute }: { soundActive: boolean; onMut
     };
 
     update();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const offScroll = onPageScroll(onScroll);
     window.addEventListener('resize', onScroll);
     return () => {
-      window.removeEventListener('scroll', onScroll);
+      offScroll();
       window.removeEventListener('resize', onScroll);
       cancelAnimationFrame(raf.id);
     };

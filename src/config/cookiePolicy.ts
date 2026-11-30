@@ -1,4 +1,5 @@
 import { event } from './event';
+import { COOKIE_POLICY_PATH } from './routes';
 
 // --- Política de cookies (como lollapalooza.com/cookie-policy) ---
 // Página propia en `cookiePolicy.path`, enlazada desde la fila legal del footer. Misma estructura que la de Lolla:
@@ -16,7 +17,7 @@ export type CookieCategory = {
 };
 
 export const cookiePolicy = {
-  path: '/politica-de-cookies',
+  path: COOKIE_POLICY_PATH,
   label: 'Política de cookies', // texto del enlace del footer
   pageTitle: `Política de cookies | ${event.name}`,
   title: 'Política de cookies',

@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { about, event, type AboutFeature } from '../../config/event';
 import { cn } from '../../lib/cn';
+import { onPageScroll } from '../../lib/scroller';
+import { viewportHeight } from '../../lib/viewport';
 import { Img } from '../Img/Img';
 
 const DESKTOP_QUERY = '(min-width: 64rem)'; // = breakpoint lg
@@ -129,7 +131,7 @@ function useIntroTransition(
             '--header-h'
           )
         ) || 0;
-      const vh = window.innerHeight;
+      const vh = viewportHeight();
       const top = wrapper.getBoundingClientRect().top;
       const clamp = (n: number) => Math.min(Math.max(n, 0), 1);
       const smooth = (n: number) => n * n * (3 - 2 * n);
@@ -156,11 +158,11 @@ function useIntroTransition(
 
     onResize();
     document.fonts?.ready.then(onResize);
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const offScroll = onPageScroll(onScroll);
     window.addEventListener('resize', onResize);
     media.addEventListener('change', onResize);
     return () => {
-      window.removeEventListener('scroll', onScroll);
+      offScroll();
       window.removeEventListener('resize', onResize);
       media.removeEventListener('change', onResize);
       cancelAnimationFrame(raf.id);
@@ -210,7 +212,7 @@ export function About() {
           className='pointer-events-none absolute inset-0 hidden flex-col lg:flex'
         >
           {/* Tramo de la entrada del título: aquí todavía no se resalta nada */}
-          <div className='h-[130svh] shrink-0' />
+          <div className='h-[calc(var(--vh-s)*1.3)] shrink-0' />
           {about.features.map((feature, i) => (
             <div
               key={feature.title}
@@ -222,10 +224,10 @@ export function About() {
           ))}
         </div>
 
-        <div className='lg:h-[calc(130svh+var(--steps)*85svh)]'>
+        <div className='lg:h-[calc(var(--vh-s)*(1.3+var(--steps)*0.85))]'>
           <div
             ref={stageRef}
-            className='mx-auto grid max-w-350 items-center gap-12 px-(--gutter) py-16 sm:py-20 lg:sticky lg:top-(--header-h) lg:h-[calc(100svh-var(--header-h))] lg:grid-cols-[1.2fr_1fr] lg:gap-16 lg:py-10'
+            className='mx-auto grid max-w-350 items-center gap-12 px-(--gutter) py-16 sm:py-20 lg:sticky lg:top-(--header-h) lg:h-[calc(var(--vh-s)-var(--header-h))] lg:grid-cols-[1.2fr_1fr] lg:gap-16 lg:py-10'
           >
             <div>
               <header ref={titleRef} className='text-center lg:text-left'>
@@ -280,7 +282,7 @@ export function About() {
             <div
               aria-hidden='true'
               style={revealMotion}
-              className='relative mx-auto hidden aspect-square w-full max-w-[min(480px,calc(100svh-var(--header-h)-8rem))] lg:block'
+              className='relative mx-auto hidden aspect-square w-full max-w-[min(480px,calc(var(--vh-s)-var(--header-h)-8rem))] lg:block'
             >
               {about.features.map((feature, i) => (
                 <div
@@ -348,6 +350,7 @@ function FeatureVisual({ feature }: { feature: AboutFeature }) {
             src={feature.image}
             alt=''
             loading='lazy'
+            predecode
             className='absolute inset-0 -z-10 size-full object-cover transition-opacity duration-700 ease-snap'
           />
           {/* Tinte rosa (magenta de marca) sobre la foto */}

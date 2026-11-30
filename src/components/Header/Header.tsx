@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import { event, schedule } from '../../config/event'
 import { cn } from '../../lib/cn'
+import { getScrollMax, getScrollY, onPageScroll } from '../../lib/scroller'
 import { Img } from '../Img/Img'
 
 type HeaderProps = {
@@ -13,32 +14,45 @@ type HeaderProps = {
 const bar =
   'absolute left-0 h-[3px] rounded-xs bg-current transition-[translate,rotate,opacity,width] duration-300 ease-snap'
 
-export function Header({ menuOpen, onToggleMenu, menuButtonRef, onOpenSchedule }: HeaderProps) {
+export const Header = memo(function Header({ menuOpen, onToggleMenu, menuButtonRef, onOpenSchedule }: HeaderProps) {
   const [scrolled, setScrolled] = useState(false)
   const progressRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const raf = { id: 0 }
+    // Recorrido máximo: se mide solo cuando cambia el alto del contenido. Leerlo en cada cuadro de scroll obligaba
+    // al navegador a recalcular el layout ahí mismo.
+    let max = getScrollMax()
+    const content = new ResizeObserver(() => {
+      max = getScrollMax()
+    })
+    const root = document.getElementById('root')
+    if (root) content.observe(root)
 
     // Progreso de lectura: se escribe directo en el estilo (sin re-render en cada scroll)
     const updateProgress = () => {
       raf.id = 0
-      const max = document.documentElement.scrollHeight - window.innerHeight
-      const progress = max > 0 ? Math.min(window.scrollY / max, 1) : 0
+      const progress = max > 0 ? Math.min(getScrollY() / max, 1) : 0
       progressRef.current?.style.setProperty('scale', `${progress} 1`)
     }
 
     const onScroll = () => {
-      setScrolled(window.scrollY > 24)
+      setScrolled(getScrollY() > 24)
       if (!raf.id) raf.id = requestAnimationFrame(updateProgress)
     }
 
+    const onResize = () => {
+      max = getScrollMax()
+      onScroll()
+    }
+
     onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
+    const offScroll = onPageScroll(onScroll)
+    window.addEventListener('resize', onResize)
     return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
+      offScroll()
+      window.removeEventListener('resize', onResize)
+      content.disconnect()
       cancelAnimationFrame(raf.id)
     }
   }, [])
@@ -81,8 +95,12 @@ export function Header({ menuOpen, onToggleMenu, menuButtonRef, onOpenSchedule }
         {/* Logo + línea + fecha y lugar */}
         <div className="flex items-center gap-[18px] justify-self-center">
           <a href="/#inicio" className="block leading-none">
+            {/* Copia de 360 px para celular (a 3× se dibuja a ~300 px). index.html la precarga con el mismo
+                srcset y sizes */}
             <Img
               src={event.logo}
+              srcSet={`${event.logoSmall} 360w, ${event.logo} 720w`}
+              sizes="(min-width: 640px) 150px, 102px"
               alt={`${event.name} ${event.edition}, ${event.tagline.toLowerCase()}. Ir al inicio`}
               width={720}
               height={355}
@@ -128,4 +146,4 @@ export function Header({ menuOpen, onToggleMenu, menuButtonRef, onOpenSchedule }
       />
     </header>
   )
-}
+})

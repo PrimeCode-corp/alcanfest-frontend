@@ -1,4 +1,45 @@
-@import 'tailwindcss';
+/* Solo se buscan clases en src/: sin esto Tailwind v4 escanea todo el proyecto (README, CLAUDE.md, .claude/…)
+   y genera utilidades que la web no usa. */
+@import 'tailwindcss' source('.');
+
+/* Fuentes propias en subconjuntos (antes Google Fonts: una hoja de estilos externa que bloqueaba la primera pintura).
+   Son variables: un archivo por subconjunto cubre todos los pesos. index.html precarga solo los "latin", que son los
+   de la primera pantalla; "latin-ext" baja únicamente si aparece un carácter de ese rango. */
+@font-face {
+  font-family: 'Big Shoulders Display';
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url('./assets/fonts/big-shoulders-display-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Big Shoulders Display';
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+  src: url('./assets/fonts/big-shoulders-display-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/figtree-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./assets/fonts/figtree-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 /* Tokens de diseño: paleta del flyer oficial */
 @theme {
@@ -47,10 +88,16 @@
 :root {
   --header-h: 64px;
   --gutter: clamp(16px, 4vw, 40px);
+  /* Alto de pantalla en px: 100svh (--vh-s) y 100lvh (--vh-l) medidos por el script de index.html, que solo los
+     actualiza cuando cambia el ancho (en celular). Así, cuando la barra del navegador o de la app (WhatsApp,
+     Instagram…) se oculta y la ventana cambia de alto, las secciones largas no se vuelven a calcular a mitad de
+     scroll. Las secciones usan estas variables en vez de svh/lvh/vh. Sin JS quedan las unidades reales. */
+  --vh-s: 100svh;
+  --vh-l: 100lvh;
   /* Cuánto se monta Experiences sobre el video de Spot: el alto de su escenario */
-  --experiences-overlap: calc(100lvh - var(--header-h));
+  --experiences-overlap: calc(var(--vh-l) - var(--header-h));
   /* Scroll con el video fijo antes de que Experiences empiece a subir. Igual a SPOT_HOLD en Experiences.tsx */
-  --spot-hold: 40lvh;
+  --spot-hold: calc(var(--vh-l) * 0.4);
 }
 
 @media (width >= 40rem) {
@@ -64,10 +111,32 @@
     -webkit-text-size-adjust: 100%;
     /* Los enlaces a secciones (#entradas…) no quedan tapados por el header fijo */
     scroll-padding-top: var(--header-h);
+    /* Color de respaldo: casi toda la web es negra. Si al hacer scroll rápido el navegador aún no pintó una
+       zona, se ve negro y no una franja blanca. Sin `background-attachment: fixed`, que obliga a repintar. */
+    background-color: var(--color-ink);
   }
 
   body {
-    @apply bg-paper text-ink font-body antialiased;
+    @apply bg-ink text-ink font-body antialiased;
+  }
+
+  /* Visores dentro de apps (WhatsApp, Instagram, Facebook…), marcados por el script de index.html: se desplaza el
+     <body> y no el documento. El documento nunca hace scroll, así que la barra de la app no se oculta ni cambia el
+     alto de la página a mitad de gesto (eso causaba los tirones). El body mide 1 px menos que la pantalla para que
+     Chrome no lo trate como el scroll principal de la página (lo haría si la llenara entera).
+     El scroll se lee y se escribe con src/lib/scroller.ts. */
+  html.in-app {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  html.in-app body {
+    height: calc(100% - 1px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    scroll-padding-top: var(--header-h);
+    /* El fondo se desplaza con el contenido del body */
+    background-attachment: local;
   }
 
   :focus-visible {
@@ -85,14 +154,22 @@
 }
 
 /* Barrido del esqueleto de carga. Las keyframes van fuera de @theme porque las usa
-   la utilidad `img-slot` directamente, no un token `--animate-*`. */
+   la utilidad `img-slot` directamente, no un token `--animate-*`. Se anima `transform` (lo mueve la GPU),
+   no `background-position`, que obligaba a repintar el hueco en cada cuadro. */
 @keyframes img-sweep {
   from {
-    background-position: 150% 0;
+    transform: translateX(-100%);
   }
   to {
-    background-position: -50% 0;
+    transform: translateX(100%);
   }
+}
+
+/* Animaciones decorativas en pausa mientras están fuera de pantalla (src/lib/offscreenPause.ts) */
+[data-offscreen],
+[data-offscreen]::before,
+[data-offscreen]::after {
+  animation-play-state: paused !important;
 }
 
 /**
@@ -130,27 +207,46 @@
   position: relative;
   isolation: isolate;
 
-  &::after {
+  /* Fondo tenue del hueco */
+  &::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     background-color: color-mix(in oklab, var(--color-paper) 10%, transparent);
-    /* Barra de corte recto, como las sombras duras del resto del sitio */
+    transition: opacity 400ms var(--ease-snap);
+  }
+
+  /* Barra de corte recto, como las sombras duras del resto del sitio. Mide lo que el hueco y se desplaza con
+     transform; el hueco la recorta (overflow: clip) solo mientras carga, porque después la imagen puede
+     salirse de él (entrada del flyer del hero, zoom de las cards). */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
     background-image: linear-gradient(
       100deg,
-      transparent 0 44%,
-      color-mix(in oklab, var(--color-lime) 55%, transparent) 44% 52%,
-      transparent 52% 100%
+      transparent 0 38%,
+      color-mix(in oklab, var(--color-lime) 55%, transparent) 38% 62%,
+      transparent 62% 100%
     );
-    background-size: 300% 100%;
-    background-repeat: no-repeat;
     animation: img-sweep 1200ms linear infinite;
     transition: opacity 400ms var(--ease-snap);
   }
 
+  &:not(:has(img[data-loaded])) {
+    overflow: clip;
+  }
+
+  &:has(img[data-loaded])::before,
   &:has(img[data-loaded])::after {
     opacity: 0;
+  }
+
+  /* Con la imagen cargada la barra se desvanece quieta: sin esto el barrido seguía corriendo invisible para siempre */
+  &:has(img[data-loaded])::after {
+    animation-play-state: paused;
   }
 
   /* La regla global de "reducir movimiento" solo recorta la duración: el barrido

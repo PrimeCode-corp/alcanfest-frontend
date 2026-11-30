@@ -11,6 +11,8 @@
  * - Actualiza la URL (#seccion) sin el salto nativo.
  */
 
+import { getScrollMax, getScrollY, setScrollY } from './scroller';
+
 const MIN_MS = 450;
 const MAX_MS = 1400;
 const MS_PER_PX = 0.12;
@@ -35,8 +37,8 @@ function targetTop(el: HTMLElement) {
   const root = getComputedStyle(document.documentElement);
   const headerH = parseFloat(root.getPropertyValue('--header-h')) || 0;
   const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-  const max = document.documentElement.scrollHeight - window.innerHeight;
-  const y = el.getBoundingClientRect().top + window.scrollY - headerH - margin;
+  const max = getScrollMax();
+  const y = el.getBoundingClientRect().top + getScrollY() - headerH - margin;
   return Math.min(Math.max(0, Math.round(y)), max);
 }
 
@@ -48,7 +50,7 @@ export function scrollToElement(el: HTMLElement) {
 export function scrollToY(to: number, onEnd?: () => void) {
   stop();
   onScrollEnd = onEnd ?? null;
-  const from = window.scrollY;
+  const from = getScrollY();
   const distance = to - from;
   if (Math.abs(distance) < 2) {
     stop();
@@ -56,7 +58,7 @@ export function scrollToY(to: number, onEnd?: () => void) {
   }
 
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    window.scrollTo(0, to);
+    setScrollY(to);
     stop();
     return;
   }
@@ -72,7 +74,7 @@ export function scrollToY(to: number, onEnd?: () => void) {
 
   const step = (now: number) => {
     const t = Math.min(1, (now - start) / duration);
-    window.scrollTo(0, from + distance * ease(t));
+    setScrollY(from + distance * ease(t));
     if (t < 1) frame = requestAnimationFrame(step);
     else stop();
   };
@@ -108,16 +110,16 @@ export function initSmoothAnchors() {
 
 /**
  * Al llegar con un "#seccion" en la URL (p. ej. desde el menú de la política de cookies), salta a esa sección.
- * El salto nativo del navegador ocurre antes de que React pinte las secciones, así que se repite al cargar la
- * página, cuando ya están las imágenes y los altos de las secciones con scroll fijo.
+ * El salto nativo del navegador ocurre antes de que React pinte las secciones (van en un chunk aparte), así que
+ * se salta apenas están montadas y se repite al terminar de cargar la página, con los altos ya definitivos.
  */
 export function scrollToInitialHash() {
   const hash = location.hash;
   if (hash.length <= 1) return;
   const jump = () => {
     const el = document.getElementById(decodeURIComponent(hash.slice(1)));
-    if (el && location.hash === hash) window.scrollTo(0, targetTop(el));
+    if (el && location.hash === hash) setScrollY(targetTop(el));
   };
-  if (document.readyState === 'complete') jump();
-  else window.addEventListener('load', jump, { once: true });
+  jump();
+  if (document.readyState !== 'complete') window.addEventListener('load', jump, { once: true });
 }

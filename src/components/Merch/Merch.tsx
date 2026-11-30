@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { merch, type MerchItem } from '../../config/event';
 import { cn } from '../../lib/cn';
-import { FlyerCarouselModal } from '../FlyerModal/FlyerCarouselModal';
-import { FlyerModal } from '../FlyerModal/FlyerModal';
+// Cada modal en su propio chunk; BelowFold los precarga en tiempo libre
+import { FlyerCarouselModal, FlyerModal, RosterModal } from '../../lib/lazyModals';
+import { afterNextPaint } from '../../lib/schedule';
 import { Img } from '../Img/Img';
-import { RosterModal } from '../RosterModal/RosterModal';
 
 // Fondo de la card: se ve detrás de las fotos de merch recortadas (PNG/WebP con transparencia)
 const toneBg: Record<MerchItem['tone'], string> = {
@@ -34,6 +34,8 @@ export function Merch() {
 
 function MerchCard({ item }: { item: MerchItem }) {
   const [modalOpen, setModalOpen] = useState(false);
+  // El modal se monta en la primera apertura y queda montado (conserva su estado entre aperturas)
+  const [modalMounted, setModalMounted] = useState(false);
   const { flyer, carousel, roster } = item;
   const hasModal = Boolean(flyer || carousel || roster);
 
@@ -47,7 +49,11 @@ function MerchCard({ item }: { item: MerchItem }) {
           hasModal
             ? (e) => {
                 e.preventDefault();
-                setModalOpen(true);
+                // El toque solo muestra el estado :active; el modal se abre en el cuadro siguiente (INP)
+                afterNextPaint(() => {
+                  setModalMounted(true);
+                  setModalOpen(true);
+                });
               }
             : undefined
         }
@@ -64,6 +70,7 @@ function MerchCard({ item }: { item: MerchItem }) {
               src={item.image}
               alt=''
               loading='lazy'
+              predecode
               className='block h-full w-auto max-w-full object-contain transition-[transform,opacity] duration-300 ease-snap group-hover:scale-105'
             />
           </div>
@@ -81,9 +88,13 @@ function MerchCard({ item }: { item: MerchItem }) {
           </span>
         </div>
       </a>
-      {flyer && <FlyerModal flyer={flyer} open={modalOpen} onClose={() => setModalOpen(false)} />}
-      {carousel && <FlyerCarouselModal carousel={carousel} open={modalOpen} onClose={() => setModalOpen(false)} />}
-      {roster && <RosterModal roster={roster} open={modalOpen} onClose={() => setModalOpen(false)} />}
+      {modalMounted && (
+        <Suspense fallback={null}>
+          {flyer && <FlyerModal flyer={flyer} open={modalOpen} onClose={() => setModalOpen(false)} />}
+          {carousel && <FlyerCarouselModal carousel={carousel} open={modalOpen} onClose={() => setModalOpen(false)} />}
+          {roster && <RosterModal roster={roster} open={modalOpen} onClose={() => setModalOpen(false)} />}
+        </Suspense>
+      )}
     </>
   );
 }

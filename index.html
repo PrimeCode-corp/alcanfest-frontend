@@ -3,6 +3,165 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Arranque: corre antes que el CSS y el JS de la app, por eso va en línea y primero.
+         1. Visores dentro de apps (WhatsApp, Instagram, Facebook, TikTok…): <html class="in-app"> hace que se desplace
+            el <body> y no el documento, para que la barra de la app no se oculte ni cambie el alto en pleno scroll
+            (index.css, src/lib/scroller.ts). ?inapp=1 / ?inapp=0 lo fuerzan para probar.
+         2. Alto de pantalla en px (--vh-s = 100svh, --vh-l = 100lvh; window.__vp para el JS, src/lib/viewport.ts).
+            En pantallas táctiles solo se vuelve a medir si cambia el ancho (girar el teléfono), no el alto.
+         3. window.__bootCss: se cumple cuando la hoja de estilos, cargada sin bloquear, ya se aplicó (vite.config.ts). -->
+    <script>
+      (function () {
+        var d = document.documentElement;
+        var ua = navigator.userAgent;
+        var q = location.search;
+        var inApp =
+          /; wv\)|FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp|Line\/|Snapchat|musical_ly|TikTok|BytedanceWebview/i.test(ua) ||
+          (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua));
+        if (/[?&]inapp=1\b/.test(q)) inApp = true;
+        if (/[?&]inapp=0\b/.test(q)) inApp = false;
+        if (inApp) d.classList.add('in-app');
+
+        var touch = matchMedia('(pointer: coarse)').matches;
+        var lastWidth = 0;
+        function measure() {
+          var probe = document.createElement('div');
+          probe.style.cssText = 'position:absolute;top:0;left:0;width:0;visibility:hidden;height:100svh';
+          d.appendChild(probe);
+          var s = probe.offsetHeight;
+          probe.style.height = '100lvh';
+          var l = probe.offsetHeight;
+          d.removeChild(probe);
+          s = s || innerHeight;
+          l = l || s;
+          window.__vp = { s: s, l: l };
+          d.style.setProperty('--vh-s', s + 'px');
+          d.style.setProperty('--vh-l', l + 'px');
+          lastWidth = innerWidth;
+        }
+        measure();
+        addEventListener('resize', function () {
+          if (!touch || innerWidth !== lastWidth) measure();
+        });
+
+        window.__bootCss = new Promise(function (resolve) {
+          window.__bootCssDone = resolve;
+        });
+      })();
+    </script>
+
+    <!-- Pantalla de carga (#boot, al inicio del body): estilos en línea para verse antes que el CSS. La retira
+         src/lib/boot.ts. Su contenido aparece recién a los 300 ms: en una carga rápida solo se ve negro. -->
+    <style>
+      html {
+        background: #000;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 32px;
+        background: #000;
+        transition:
+          opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+          visibility 0s linear 0.35s;
+      }
+      #boot.out {
+        opacity: 0;
+        visibility: hidden;
+      }
+      #boot > * {
+        animation: boot-in 0.3s 0.3s both;
+      }
+      #boot svg {
+        display: block;
+        width: 64px;
+        height: 64px;
+        overflow: visible;
+      }
+      #boot .bar {
+        position: relative;
+        width: min(200px, 55vw);
+        height: 12px;
+        overflow: hidden;
+        border: 2px solid #fff;
+        box-shadow: 4px 4px 0 #ee0f7e;
+      }
+      #boot .bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 40%;
+        background: #7ac51b;
+        animation: boot-sweep 1s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+        will-change: transform;
+      }
+      @keyframes boot-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes boot-sweep {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(250%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot .bar::after {
+          animation: none;
+          width: 100%;
+        }
+      }
+    </style>
+    <noscript><style>#boot { display: none; }</style></noscript>
+
+    <!-- Lo primero que se ve, en orden de importancia: la portada (LCP), las fuentes del hero, el logo y, en desktop,
+         el flyer (en celular queda más abajo y bajarlo aquí le quitaría ancho de banda al JS).
+         Las rutas, srcset, sizes y media deben coincidir con los de Hero.tsx y Header.tsx, si no el navegador baja
+         otra copia. Solo AVIF: un navegador sin AVIF ignora estas precargas y baja el WebP al ver el <img>. -->
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      fetchpriority="high"
+      media="(max-width: 639px)"
+      href="/img/portada-mobile-560.avif"
+    />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      fetchpriority="high"
+      media="(min-width: 640px)"
+      imagesrcset="/img/portada-1000.avif 1000w, /img/portada-1974.avif 1974w"
+      imagesizes="100vw"
+    />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/assets/fonts/big-shoulders-display-latin.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/assets/fonts/figtree-latin.woff2" />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      imagesrcset="/img/logo-header-360.avif 360w, /img/logo-header.avif 720w"
+      imagesizes="(min-width: 640px) 150px, 102px"
+    />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      media="(min-width: 1024px)"
+      imagesrcset="/img/flyer4-800.avif 800w, /img/flyer4-1254.avif 1254w"
+      imagesizes="(min-width: 1024px) 540px, (min-width: 640px) 360px, 260px"
+    />
+
     <title>Alcanfest | Festival de Arte, Deporte y Cultura Urbana en Tarapoto</title>
     <meta
       name="description"
@@ -80,7 +239,6 @@
             "name": "Alcanfest",
             "alternateName": ["Alcanfest 2026", "Alcanfest Perú"],
             "description": "Festival de arte, deporte y cultura urbana en Tarapoto, San Martín.",
-            "inLanguage": "es-PE"
             "inLanguage": "es-PE",
             "publisher": {
               "@id": "https://www.alcanfest.com/#organization"
@@ -119,7 +277,6 @@
             "isAccessibleForFree": true,
             "location": {
               "@type": "Place",
-              "name": "Tarapoto, San Martín",
               "name": "Parque Suchiche",
               "address": {
                 "@type": "PostalAddress",
@@ -130,15 +287,6 @@
               }
             },
             "organizer": {
-              "@type": "Organization",
-              "name": "Alcanfest",
-              "url": "https://www.alcanfest.com/",
-              "sameAs": [
-                "https://www.facebook.com/Alcanfest",
-                "https://www.instagram.com/alcanfest_peru/",
-                "https://www.tiktok.com/@alcanfest_peru",
-                "https://www.youtube.com/@alcanfestperu"
-              ]
               "@id": "https://www.alcanfest.com/#organization"
             }
           },
@@ -175,15 +323,20 @@
         ]
       }
     </script>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;800;900&family=Figtree:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body>
+    <div id="boot" aria-hidden="true">
+      <!-- Estrella del ícono con sombra dura magenta, como las del resto del sitio -->
+      <svg viewBox="0 0 100 100">
+        <path
+          transform="translate(7 7)"
+          fill="#ee0f7e"
+          d="M50 4l13.5 30.5 33 3.2-25 22 7.4 32.6L50 75.4 21.1 92.3l7.4-32.6-25-22 33-3.2z"
+        />
+        <path fill="#7ac51b" d="M50 4l13.5 30.5 33 3.2-25 22 7.4 32.6L50 75.4 21.1 92.3l7.4-32.6-25-22 33-3.2z" />
+      </svg>
+      <div class="bar"></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

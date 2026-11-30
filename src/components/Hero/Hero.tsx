@@ -1,39 +1,54 @@
-import { useState, type ReactNode } from 'react';
+import { memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { event, venueLocation } from '../../config/event';
+import { addBootImage } from '../../lib/boot';
+// El modal de "¿Cómo llegar?" (mapa y ruta) va en su propio chunk; App lo precarga en tiempo libre
+import { LocationModal } from '../../lib/lazyModals';
+import { afterNextPaint } from '../../lib/schedule';
 import { Img } from '../Img/Img';
-import { LocationModal } from '../LocationModal/LocationModal';
 import { CtaButton } from '../CtaButton/CtaButton';
 
-export function Hero() {
+// memo: App cambia de estado (menú, sonido del spot…) y el hero no depende de eso
+export const Hero = memo(function Hero() {
   const [locationOpen, setLocationOpen] = useState(false);
+  // Se monta en la primera apertura y queda montado (conserva su estado entre aperturas)
+  const [locationMounted, setLocationMounted] = useState(false);
+  const coverRef = useRef<HTMLImageElement>(null);
+
+  // La pantalla de carga espera la portada ya decodificada (es lo más grande y visible de la primera pantalla)
+  useEffect(() => addBootImage(coverRef.current), []);
+
+  const openLocation = () =>
+    afterNextPaint(() => {
+      setLocationMounted(true);
+      setLocationOpen(true);
+    });
 
   return (
     <section
       id='inicio'
       aria-labelledby='hero-title'
-      className='relative isolate overflow-hidden bg-ink pt-(--header-h) text-paper lg:min-h-svh'
+      className='relative isolate overflow-hidden bg-ink pt-(--header-h) text-paper lg:min-h-(--vh-s)'
     >
-      {/* Fondo: foto de portada */}
-      <picture>
-        <source
-          type='image/webp'
-          srcSet='/img/portada-1000.webp 1000w, /img/portada-1974.webp 1974w'
-          sizes='100vw'
-        />
-        <Img
-          src='/img/portada-1974.webp'
-          alt=''
-          fetchPriority='high'
-          className='absolute inset-0 -z-20 size-full object-cover object-[50%_30%] transition-opacity duration-300 ease-snap'
-        />
-      </picture>
+      {/* Fondo: foto de portada. index.html la precarga con las mismas rutas, srcset, sizes y media (en AVIF): si
+          cambian aquí, cambiarlos también allá. En celular el hero recorta el centro de la foto (es muy panorámica):
+          ahí va un recorte vertical de 560 px, la cuarta parte de los píxeles de la de 1974. */}
+      <Img
+        ref={coverRef}
+        src='/img/portada-1974.webp'
+        srcSet='/img/portada-1000.webp 1000w, /img/portada-1974.webp 1974w'
+        sizes='100vw'
+        sources={[{ media: '(max-width: 639px)', srcSet: '/img/portada-mobile-560.webp' }]}
+        alt=''
+        fetchPriority='high'
+        className='absolute inset-0 -z-20 size-full object-cover object-[50%_30%] transition-opacity duration-300 ease-snap'
+      />
       {/* Oscurece el lado del texto para que se lea */}
       <div
         aria-hidden='true'
         className='absolute inset-0 -z-10 bg-ink/65 lg:bg-transparent lg:bg-linear-to-r lg:from-ink/90 lg:via-ink/55 lg:to-ink/10'
       />
 
-      <div className='mx-auto grid max-w-350 items-center gap-12 px-(--gutter) py-12 sm:py-16 lg:min-h-[calc(100svh-var(--header-h))] lg:grid-cols-[1.15fr_1fr] lg:gap-16'>
+      <div className='mx-auto grid max-w-350 items-center gap-12 px-(--gutter) py-12 sm:py-16 lg:min-h-[calc(var(--vh-s)-var(--header-h))] lg:grid-cols-[1.15fr_1fr] lg:gap-16'>
         <div className='flex flex-col items-center text-center lg:block lg:text-left'>
           <p className='max-w-[12ch] font-display text-[clamp(3.25rem,7vw,6.5rem)] leading-[0.88] font-black tracking-tight uppercase'>
             {event.heroHeadline}
@@ -58,7 +73,7 @@ export function Hero() {
               label={venueLocation.cta}
               available={venueLocation.available}
               comingSoonLabel={venueLocation.comingSoonLabel}
-              onClick={() => setLocationOpen(true)}
+              onClick={openLocation}
               className='bg-magenta px-4 py-2.5 text-sm font-bold text-paper shadow-[4px_4px_0_var(--color-ink)] sm:px-6 sm:py-3.5 sm:text-base'
               interactiveClassName='hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--color-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_var(--color-ink)]'
             />
@@ -79,7 +94,8 @@ export function Hero() {
         </div>
 
         {/* Flyer oficial cuadrado, como afiche pegado: en desktop el ancho se limita para que quepa en el alto de pantalla */}
-        <div className='img-slot mx-auto w-full max-w-65 border-3 border-ink shadow-[10px_10px_0_var(--color-magenta)] sm:max-w-90 lg:max-w-[min(540px,calc(100svh-var(--header-h)-6rem))]'>
+        {/* index.html precarga este flyer con el mismo srcset y sizes */}
+        <div className='img-slot mx-auto w-full max-w-65 border-3 border-ink shadow-[10px_10px_0_var(--color-magenta)] sm:max-w-90 lg:max-w-[min(540px,calc(var(--vh-s)-var(--header-h)-6rem))]'>
           <Img
             src='/img/flyer4-1254.webp'
             srcSet='/img/flyer4-800.webp 800w, /img/flyer4-1254.webp 1254w'
@@ -92,10 +108,14 @@ export function Hero() {
         </div>
       </div>
 
-      <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} />
+      {locationMounted && (
+        <Suspense fallback={null}>
+          <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} />
+        </Suspense>
+      )}
     </section>
   );
-}
+});
 
 /** Enlace cuadrado a una red social, del mismo alto que el botón vecino: `children` es el logo. */
 function SocialLink({

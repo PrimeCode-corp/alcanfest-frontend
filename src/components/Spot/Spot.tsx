@@ -157,6 +157,22 @@ export function Spot({ ref, onSoundChange }: {
     });
   };
 
+  // El video (~23 MB) no se pide al cargar la página: compite con las imágenes de la primera pantalla. Empieza a
+  // bajar cuando el spot está a una pantalla de distancia.
+  const [nearby, setNearby] = useState(false);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || nearby) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setNearby(true);
+      },
+      { rootMargin: '100% 0px' },
+    );
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [nearby]);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -223,11 +239,14 @@ export function Spot({ ref, onSoundChange }: {
           espacio a los lados se rellena con su reflejo (canvas de fondo). */}
       <div
         ref={stageRef}
+        // Experiences escribe aquí --experiences-entry (ver writeEntry)
+        data-experiences-entry=''
         style={{
           opacity: 'calc(1 - 0.9 * var(--experiences-entry, 0))',
           ['--spot-ratio' as string]: ratio,
         }}
-        className='sticky top-(--header-h) w-full overflow-hidden bg-ink sm:h-[min(100svh-var(--header-h),100cqw/var(--spot-ratio))]'
+        // will-change: la opacidad sigue al scroll; en su propia capa no obliga a repintar el video en cada cuadro
+        className='sticky top-(--header-h) w-full overflow-hidden bg-ink will-change-[opacity] sm:h-[min(var(--vh-s)-var(--header-h),100cqw/var(--spot-ratio))]'
       >
           {wide && (
             <canvas
@@ -243,7 +262,7 @@ export function Spot({ ref, onSoundChange }: {
             muted
             loop
             playsInline
-            preload='metadata'
+            preload={nearby ? 'auto' : 'none'}
             aria-label={spot.description}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
@@ -260,7 +279,7 @@ export function Spot({ ref, onSoundChange }: {
             onClick={togglePlay}
             // Celular: formato reel (alto de pantalla menos el header), cubriendo la pantalla.
             // Desde sm: alto del escenario y ancho según su proporción, centrado y sin recortar
-            className='relative block h-[calc(100svh-var(--header-h))] w-full cursor-pointer bg-ink object-cover sm:mx-auto sm:aspect-(--spot-ratio) sm:h-full sm:w-auto sm:max-w-full sm:object-contain'
+            className='relative block h-[calc(var(--vh-s)-var(--header-h))] w-full cursor-pointer bg-ink object-cover sm:mx-auto sm:aspect-(--spot-ratio) sm:h-full sm:w-auto sm:max-w-full sm:object-contain'
           />
 
           {/* Sombra superior para que los textos se lean sobre el video */}
